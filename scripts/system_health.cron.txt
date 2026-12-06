@@ -1,0 +1,4 @@
+# /etc/cron.d/system_health
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+*/5 * * * * root /usr/local/bin/system_health.sh --json --log /var/log/system_health/health_log.txt >/dev/null 2>&1

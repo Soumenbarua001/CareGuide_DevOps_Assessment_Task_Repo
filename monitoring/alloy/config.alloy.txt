@@ -1,0 +1,82 @@
+// ---------- Log collection ----------
+
+discovery.docker "containers" {
+  host             = "unix:///var/run/docker.sock"
+  refresh_interval = "15s"
+}
+
+// Keep cardinality low: only container name, compose service and compose
+// project become labels. Request IDs, paths, user IDs stay in the log body
+// where they belong.
+discovery.relabel "containers" {
+  targets = []
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "compose_service"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+    target_label  = "compose_project"
+  }
+}
+
+loki.source.docker "default" {
+  host          = "unix:///var/run/docker.sock"
+  targets       = discovery.docker.containers.targets
+  relabel_rules = discovery.relabel.containers.rules
+  labels        = { job = "docker" }
+  forward_to    = [loki.process.parse.receiver]
+}
+
+// Parse the app's structured JSON so `level` and `method` become queryable
+// labels while `path`/`duration_ms` remain filterable structured metadata.
+loki.process "parse" {
+  stage.json {
+    expressions = {
+      level      = "level",
+      method     = "method",
+      path       = "path",
+      status     = "status",
+      service    = "service",
+      version    = "version",
+      duration   = "duration_ms",
+    }
+  }
+
+  stage.labels {
+    values = {
+      level   = "",
+      method  = "",
+      service = "",
+    }
+  }
+
+  stage.structured_metadata {
+    values = {
+      path    = "path",
+      status  = "status",
+      version = "version",
+    }
+  }
+
+  stage.match {
+    selector = "{job=\"docker\"} !~ \"level=\\\".*\\\"\""
+    stage.static_labels {
+      values = { level = "unknown" }
+    }
+  }
+
+  forward_to = [loki.write.default.receiver]
+}
+
+loki.write "default" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

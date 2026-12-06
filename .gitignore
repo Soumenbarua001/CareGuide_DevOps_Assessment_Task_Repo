@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+health_log.txt*
+coverage.out
+bin/
+*.tfstate
+*.tfstate.*
+.terraform/
+*.tfplan
+crash.log
+.DS_Store

@@ -1,0 +1,41 @@
+name: devops-task
+
+services:
+  app:
+    build:
+      context: .
+      args:
+        APP_VERSION: ${APP_VERSION:-0.0.0-local}
+    image: devops-task:${APP_VERSION:-0.0.0-local}
+    container_name: devops-task-app
+    ports:
+      - "8080:8080"
+    environment:
+      PORT: "8080"
+      LOG_LEVEL: ${LOG_LEVEL:-debug}
+      ENVIRONMENT: local
+      APP_VERSION: ${APP_VERSION:-0.0.0-local}
+    healthcheck:
+      test: ["CMD", "/app/server", "-healthcheck"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 128M
+        reservations:
+          cpus: "0.10"
+          memory: 32M
+    networks:
+      - appnet
+
+networks:
+  appnet:
+    name: devops-task-net

@@ -1,0 +1,17 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: devops-task
+
+resources:
+  - namespace.yaml
+  - configmap.yaml
+  - deployment.yaml
+  - service.yaml
+  - ingress.yaml
+  - hpa.yaml
+
+# The Secret is created out-of-band (see README) so nothing sensitive is committed.
+# Create it once with:
+#   kubectl -n devops-task create secret generic app-secrets \
+#     --from-literal=API_TOKEN=... --from-literal=GRAFANA_ADMIN_PASSWORD=...

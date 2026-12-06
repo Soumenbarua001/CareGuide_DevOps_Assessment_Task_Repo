@@ -1,0 +1,5 @@
+environment       = "staging"
+instance_type     = "t4g.small"
+app_image         = "123456789012.dkr.ecr.eu-west-1.amazonaws.com/devops-task/staging:1.0.0"
+allowed_cidr_blocks = ["203.0.113.0/24"]  # office/VPN only
+log_retention_days  = 7

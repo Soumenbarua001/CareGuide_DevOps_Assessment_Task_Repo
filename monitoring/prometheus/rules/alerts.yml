@@ -1,0 +1,70 @@
+groups:
+  - name: devops-task
+    interval: 30s
+    rules:
+      # 1. The service is unreachable. 1m is two scrape intervals: long enough
+      #    that a single dropped scrape doesn't page, short enough to be useful.
+      - alert: AppInstanceDown
+        expr: up{job="app"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "devops-task is down"
+          description: "Prometheus has failed to scrape {{ $labels.instance }} for >1m."
+
+      # 2. Error budget burn. 5% over 5m is roughly 70x the 0.1% target, so it is
+      #    a real incident, not noise from one 500. `for: 5m` damps the ratio.
+      - alert: HighErrorRate
+        expr: |
+          sum(rate(http_errors_total[5m]))
+            /
+          clamp_min(sum(rate(http_requests_total[5m])), 0.001)
+            > 0.05
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "5xx rate above 5%"
+          description: "Current 5xx ratio: {{ $value | humanizePercentage }}."
+
+      # 3. Disk fills slowly, so 10m of sustained 80% is actionable without being
+      #    noisy. Warning only — 80% still leaves room to react.
+      - alert: HostDiskUsageHigh
+        expr: |
+          (node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs"}
+            - node_filesystem_free_bytes{fstype!~"tmpfs|overlay|squashfs"})
+            / node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs"} > 0.80
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Disk {{ $labels.mountpoint }} above 80%"
+          description: "{{ $labels.instance }} {{ $labels.mountpoint }} is {{ $value | humanizePercentage }} full."
+
+      # 4. Memory at 90% of the container limit is one GC cycle away from OOMKill.
+      #    Short `for` because OOM kills happen fast.
+      - alert: ContainerMemoryNearLimit
+        expr: |
+          sum by (name) (container_memory_working_set_bytes{name!=""})
+            /
+          sum by (name) (container_spec_memory_limit_bytes{name!=""} > 0) > 0.90
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Container {{ $labels.name }} near its memory limit"
+          description: "Working set is {{ $value | humanizePercentage }} of the configured limit."
+
+      # 5. Latency: p95 above 500ms for 10m. Chosen as a user-visible SLO breach
+      #    rather than a single slow request.
+      - alert: HighRequestLatency
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(http_request_duration_seconds_bucket[5m]))) > 0.5
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "p95 latency above 500ms"
+          description: "p95 is {{ $value }}s over the last 5m."

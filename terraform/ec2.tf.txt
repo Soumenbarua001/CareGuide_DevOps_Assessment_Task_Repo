@@ -1,0 +1,44 @@
+resource "aws_instance" "app" {
+  ami                    = data.aws_ami.al2023_arm.id
+  instance_type          = var.instance_type
+  subnet_id              = data.aws_subnets.default.ids[0]
+  vpc_security_group_ids = [aws_security_group.app.id]
+  iam_instance_profile   = aws_iam_instance_profile.instance.name
+
+  # IMDSv2 only — blocks SSRF-style credential theft.
+  metadata_options {
+    http_endpoint               = "enabled"
+    http_tokens                 = "required"
+    http_put_response_hop_limit = 1
+  }
+
+  root_block_device {
+    volume_size = 20
+    volume_type = "gp3"
+    encrypted   = true
+  }
+
+  user_data = templatefile("${path.module}/user_data.sh.tpl", {
+    project        = var.project
+    environment    = var.environment
+    aws_region     = var.aws_region
+    app_image      = var.app_image
+    app_port       = var.app_port
+    log_group      = aws_cloudwatch_log_group.app.name
+    repo_url       = "https://github.com/example/devops-task.git"
+  })
+
+  user_data_replace_on_change = false
+
+  tags = { Name = "${var.project}-${var.environment}-app" }
+
+  lifecycle {
+    # The image tag is rolled forward by the pipeline, not by Terraform.
+    ignore_changes = [user_data]
+  }
+}
+
+resource "aws_eip" "app" {
+  instance = aws_instance.app.id
+  domain   = "vpc"
+}

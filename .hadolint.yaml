@@ -1,0 +1,7 @@
+failure-threshold: warning
+ignored:
+  - DL3008   # apt pins: not applicable, we use alpine/distroless
+trustedRegistries:
+  - docker.io
+  - gcr.io
+  - ghcr.io
